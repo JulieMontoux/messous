@@ -6,7 +6,7 @@ import {
   fmt, fmtDec, spentInPeriod, weeklyAmount, totalFixedExSavings, totalProgrammedSavings,
   transactionsInPeriod, envelopeForecast, periodDaysFor, idealSplit, pctLabel, carryoverFor,
 } from '../utils/budget';
-import { periodStart, periodEnd, lastWithdrawal, toLocalDate, monthKey, formatDay, isCutByClosure } from '../utils/period';
+import { periodStart, periodEnd, lastWithdrawal, toLocalDate, monthKey, formatDay, isCutByClosure, isClosedMonth } from '../utils/period';
 import { computeWithdrawal, roundUpTo } from '../utils/withdrawal';
 import { api } from '../api/client';
 import { cn } from '../lib/utils';
@@ -740,6 +740,12 @@ export default function Envelopes() {
               value={txForm.date}
               onChange={e => setTxForm(f => ({ ...f, date: e.target.value }))}
             />
+            {isClosedMonth(savingsHistory, txForm.date) && (
+              <p className="text-xs text-warn mt-1">
+                {formatDay(txForm.date, { month: 'long', year: 'numeric' })} est déjà clôturé : cette dépense ne sera pas
+                décomptée du budget en cours. Pense à modifier la clôture dans l'historique (épargne et reste réels, reports).
+              </p>
+            )}
           </div>
           {/* Recurring toggle */}
           <div

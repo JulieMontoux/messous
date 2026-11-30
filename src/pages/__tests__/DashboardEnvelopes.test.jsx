@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { screen, within, waitFor } from '@testing-library/react';
+import { screen, within, waitFor, fireEvent } from '@testing-library/react';
 import Dashboard from '../Dashboard';
 import Envelopes from '../Envelopes';
 import { renderPage, field, modal } from '../../test/render';
@@ -140,6 +140,17 @@ describe('Enveloppes', () => {
     await waitFor(() => expect(fake.called('DELETE', /\/api\/envelopes\/env-restos/)).toHaveLength(1));
     await user.click(screen.getByRole('button', { name: /Ajouter/ }));
     await user.click(screen.getByRole('button', { name: 'Annuler' }));
+  });
+
+  it('dépense datée d\'un mois clôturé : avertissement, la dépense reste enregistrée à sa date', async () => {
+    const { user, fake } = await renderPage(Envelopes);
+    await user.click(within(envCard('Courses')).getByTitle('Ajouter une dépense'));
+    await user.type(screen.getByPlaceholderText('0.00'), '20');
+    expect(screen.queryByText(/est déjà clôturé/)).not.toBeInTheDocument();
+    fireEvent.change(field('Date'), { target: { value: '2026-09-29' } });
+    expect(screen.getByText(/septembre 2026 est déjà clôturé/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    await waitFor(() => expect(fake.called('POST', /\/api\/transactions$/)[0].body).toMatchObject({ amount: 20, date: '2026-09-29' }));
   });
 
   it('dépense en carte, dépense récurrente, suppression d\'une dépense', async () => {

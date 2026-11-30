@@ -68,12 +68,19 @@ export function closedCutoff(savingsHistory = []) {
   return `${monthKey(new Date(y, m, 1))}-01`;
 }
 
+// Le mois de cette date (YYYY-MM-DD) est-il déjà clôturé ?
+export function isClosedMonth(savingsHistory = [], dateStr) {
+  const month = String(dateStr || '').slice(0, 7);
+  return savingsHistory.some(s => s.month === month && s.closedAt);
+}
+
 // Début de période (mois, ou semaine calée sur le dernier retrait), jamais avant la fin
-// du dernier mois clôturé
+// du dernier mois clôturé. Un mois clôturé avant sa fin (rappel du dernier jour à 18 h) reste
+// la période en cours jusqu'à minuit : sinon une dépense saisie le soir même n'était comptée nulle part.
 export function periodStart(mode, { now = new Date(), withdrawals = [], savingsHistory = [] } = {}) {
   const base = mode === 'weekly' ? weekStart(now, withdrawals) : `${monthKey(now)}-01`;
   const cutoff = closedCutoff(savingsHistory);
-  return cutoff && cutoff > base ? cutoff : base;
+  return cutoff && cutoff > base && cutoff <= toLocalDate(now) ? cutoff : base;
 }
 
 // La période a-t-elle été raccourcie par la clôture du mois précédent ?
