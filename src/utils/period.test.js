@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { weekStart, periodStart, periodEnd, mondayOf, lastWithdrawal, isLastDayOfMonth, addDays, isCutByClosure } from './period';
+import { weekStart, periodStart, periodEnd, mondayOf, lastWithdrawal, isLastDayOfMonth, addDays, isCutByClosure, isClosedMonth } from './period';
 import { spentInPeriod, envelopeForecast, realSpending, monthlyAmount, totalFixed, isDueInMonth, monthsLeft } from './budget';
 
 // Jeudi 30 octobre 2026
@@ -143,6 +143,24 @@ describe('mois précédent clôturé', () => {
 
   it('un mois non clôturé n\'a aucun effet', () => {
     expect(periodStart('weekly', { now: nov1, withdrawals, savingsHistory: [{ month: '2026-10' }] })).toBe('2026-10-29');
+  });
+
+  // Bug vu en prod : rappel de clôture le dernier jour à 18 h, clôture le soir même, puis une dépense
+  // saisie avant minuit. La période démarrait au 1er du mois suivant : la dépense n'était comptée nulle part.
+  it('mois en cours clôturé avant sa fin (le 30 au soir) → la période reste novembre jusqu\'à minuit', () => {
+    const nov30 = new Date(2026, 10, 30, 20, 0);
+    const closedNov = [{ month: '2026-11', closedAt: '2026-11-30T18:05:00Z' }];
+    expect(periodStart('monthly', { now: nov30, savingsHistory: closedNov })).toBe('2026-11-01');
+    expect(isCutByClosure('monthly', { now: nov30, savingsHistory: closedNov })).toBe(false);
+    const txs = [{ envelopeId: 'c', amount: 42, date: '2026-11-30' }];
+    expect(spentInPeriod(txs, 'c', 'monthly', { since: periodStart('monthly', { now: nov30, savingsHistory: closedNov }) })).toBe(42);
+    // semaine à cheval : les jours de novembre restent décomptés tant que novembre n'est pas fini
+    const weekWithdrawals = [{ date: '2026-11-26' }];
+    expect(periodStart('weekly', { now: nov30, withdrawals: weekWithdrawals, savingsHistory: closedNov })).toBe('2026-11-26');
+    // le 1er décembre, la clôture de novembre s'applique comme avant
+    const dec1 = new Date(2026, 11, 1, 0, 30);
+    expect(periodStart('weekly', { now: dec1, withdrawals: weekWithdrawals, savingsHistory: closedNov })).toBe('2026-12-01');
+    expect(periodStart('monthly', { now: dec1, savingsHistory: closedNov })).toBe('2026-12-01');
   });
 
   it('épargne versée fin octobre non décomptée en novembre', () => {
@@ -292,5 +310,15 @@ describe('tabac', async () => {
   it('arrêt : jours et économies', () => {
     const s = tobaccoStats({ profile: { tobaccoPackPrice: 14, tobaccoPacksPerWeek: 7, tobaccoQuitDate: '2026-11-01' }, envelopes, transactions: [], now });
     expect(s.quit).toEqual({ days: 14, saved: 196, unitsAvoided: 14 });
+  });
+});
+
+describe('isClosedMonth', () => {
+  const history = [{ month: '2026-10', closedAt: '2026-10-31T20:00:00Z' }, { month: '2026-11' }];
+  it('vrai seulement pour un mois clôturé', () => {
+    expect(isClosedMonth(history, '2026-10-30')).toBe(true);
+    expect(isClosedMonth(history, '2026-11-02')).toBe(false);
+    expect(isClosedMonth(history, '2026-12-01')).toBe(false);
+    expect(isClosedMonth(undefined, '')).toBe(false);
   });
 });
