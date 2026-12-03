@@ -41,6 +41,13 @@ test('alertes désactivées dans le profil : rien', async () => {
   assert.equal((await captureMails(() => checkEnvelopeAlert(id, env.id, today))).length, 0);
 });
 
+test('enveloppe gelée : jamais d\'alerte (le gel est un choix, le dépassement est affiché dans l\'app)', async () => {
+  const { u, env, id } = await setup(100);
+  await u.put(`/api/envelopes/${env.id}`, { ...env, frozen: true }).expect(200);
+  await spend(u, env, 150);
+  assert.equal((await captureMails(() => checkEnvelopeAlert(id, env.id, today))).length, 0);
+});
+
 test('enveloppe d\'épargne : jamais d\'alerte', async () => {
   const u = await newUser();
   const env = (await u.post('/api/envelopes', { name: 'Livret', categoryId: 'livret', type: 'saving', budgetMonthly: 50 })).body;

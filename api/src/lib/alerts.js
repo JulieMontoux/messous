@@ -17,7 +17,7 @@ async function checkEnvelopeAlert(userId, envelopeId, expenseDate) {
   if (!env || env.type === 'saving') return;
   // Arrêt du tabac en cours : pas d'alerte sur l'enveloppe tabac
   if (env.category_id === 'tobacco' && profile.tobacco_quit_date) return;
-  const budget = Number(env.budget_monthly) || 0;
+  const budget = env.frozen ? 0 : Number(env.budget_monthly) || 0;
   if (budget <= 0) return;
 
   const now = new Date();

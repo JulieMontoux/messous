@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 import { PiggyBank, TrendingUp, Award, ArrowUpRight, CheckCircle2, ClipboardCheck } from 'lucide-react';
 import { useBudget } from '../context/BudgetContext';
-import { fmt, realSavings, carryoverFor } from '../utils/budget';
+import { fmt, realSavings, carryoverFor, withFrozenEnvelopes } from '../utils/budget';
 import { api } from '../api/client';
 import Modal from '../components/Modal';
 import PageHeader from '../components/PageHeader';
@@ -404,9 +404,9 @@ export default function History({ params = {} }) {
         <CloseMonthModal
           snap={closingSnap}
           kakeibo={state.settings.budgetRule === 'kakeibo'}
-          envelopes={state.envelopes}
+          envelopes={withFrozenEnvelopes(state).envelopes}
           transactions={state.transactions}
-          carryovers={state.carryovers}
+          carryovers={withFrozenEnvelopes(state).carryovers}
           onClose={() => setClosing(null)}
           onSave={payload => { dispatch({ type: 'CLOSE_MONTH', payload }); setClosing(null); }}
         />

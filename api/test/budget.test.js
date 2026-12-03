@@ -75,6 +75,8 @@ test('bilan mensuel : dépenses par enveloppe, dépassements, comparaison avec l
   const u = await newUser();
   const courses = (await u.post('/api/envelopes', { name: 'Courses', categoryId: 'groceries', type: 'need', budgetMonthly: 300 })).body;
   const restos = (await u.post('/api/envelopes', { name: 'Restos', categoryId: 'restaurant', type: 'want', budgetMonthly: 100 })).body;
+  // Enveloppe gelée : budget compté à 0 € dans le bilan
+  await u.post('/api/envelopes', { name: 'Cadeaux', categoryId: 'gifts', type: 'want', budgetMonthly: 40, frozen: true });
   const before = shiftMonth(prevMonth, -1);
   await u.post('/api/transactions', { envelopeId: courses.id, amount: 250, date: `${prevMonth}-05` });
   await u.post('/api/transactions', { envelopeId: restos.id, amount: 140, date: `${prevMonth}-12` });

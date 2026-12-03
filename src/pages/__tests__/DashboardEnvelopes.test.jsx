@@ -73,6 +73,18 @@ describe('Tableau de bord', () => {
     expect(screen.getByText(/Rythme un peu soutenu/)).toBeInTheDocument();
   });
 
+  // Enveloppe gelée : budget et report comptés à 0 € dès l'affichage du tableau de bord
+  it('enveloppe gelée : la fin de mois prévue récupère son budget et son report', async () => {
+    const fx = (await import('../../test/fixtures')).fixtures();
+    const envelopes = fx.envelopes.map(e => (e.name === 'Cadeaux' ? { ...e, frozen: true } : e));
+    await renderPage(Dashboard, { api: { envelopes } });
+    expect(await screen.findByText('Fin de mois prévue')).toBeInTheDocument();
+    // Sans gel : 1 215 € (enveloppes −215 €). Gel de Cadeaux : +40 € de budget +25 € reportés
+    const card = screen.getByText('Fin de mois prévue').closest('div.rounded-2xl');
+    expect(within(card).getByText('1 280 €')).toBeInTheDocument();
+    expect(within(card).getByText('−150 €')).toBeInTheDocument();
+  });
+
   it('dépenses faibles : « Tranquille »', async () => {
     await renderPage(Dashboard, { api: { transactions: [], bankTransactions: [] } });
     expect(screen.getByText(/Tranquille/)).toBeInTheDocument();
@@ -108,7 +120,20 @@ describe('Enveloppes', () => {
       date: '2026-11-02T12:00:00',
       api: { settings: { view_mode: 'weekly' }, withdrawals: [{ id: 'w', date: '2026-10-30', amount: 50 }], savingsHistory: [{ month: '2026-10', closedAt: 'x' }] },
     });
-    expect(screen.getByText(/le mois précédent est clôturé/)).toBeInTheDocument();
+    expect(screen.getByText(/nouveau mois : les retraits et dépenses du mois précédent/)).toBeInTheDocument();
+  });
+
+  // Bug vu en prod : le 3 décembre, novembre pas encore clôturé, le retrait du 28 novembre était
+  // encore listé et décompté (« Déjà retiré sur la période »)
+  it('nouveau mois sans clôture : le retrait du mois précédent n\'apparaît plus', async () => {
+    const { user } = await renderPage(Envelopes, {
+      date: '2026-12-03T09:00:00',
+      api: { settings: { view_mode: 'weekly' }, withdrawals: [{ id: 'w', date: '2026-11-28', amount: 80 }], savingsHistory: [] },
+    });
+    expect(screen.getByText(/Du 1 déc\.? au 4 déc/)).toBeInTheDocument();
+    expect(screen.queryByText('Retraits réels')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Retrait/ }));
+    expect(within(modal()).queryByText('Déjà retiré sur la période')).not.toBeInTheDocument();
   });
 
   it('semaine sans retrait', async () => {
@@ -206,6 +231,40 @@ describe('Enveloppes', () => {
     const { user } = await renderPage(Envelopes, { api: { profile: { roundWithdrawals: false }, withdrawals: [] } });
     await user.click(screen.getByRole('button', { name: /Retrait/ }));
     expect(within(modal()).getByText('Total à retirer')).toBeInTheDocument();
+  });
+
+  it('geler / dégeler une enveloppe : 0 € partout, budget d\'origine gardé', async () => {
+    const { user, fake } = await renderPage(Envelopes);
+    const cadeaux = envCard('Cadeaux');
+    expect(within(cadeaux).getByText(/dont 25\s€ reporté/)).toBeInTheDocument();
+    await user.click(within(cadeaux).getByTitle('Geler'));
+    await waitFor(() => expect(fake.called('PUT', /\/api\/envelopes\//)[0].body).toMatchObject({ name: 'Cadeaux', frozen: true, budgetMonthly: 40 }));
+    const frozen = envCard('Cadeaux');
+    expect(within(frozen).getByText('❄️ Gelée')).toBeInTheDocument();
+    expect(within(frozen).getByText(/budget habituel 40\s€ \/ mois/)).toBeInTheDocument();
+    expect(within(frozen).queryByText(/reporté/)).not.toBeInTheDocument();
+    // Dépense dans une enveloppe gelée : possible, avec un avertissement
+    await user.click(within(frozen).getByTitle('Ajouter une dépense'));
+    expect(within(modal()).getByText(/Tu as gelé cette enveloppe/)).toBeInTheDocument();
+    await user.click(within(modal()).getByRole('button', { name: 'Annuler' }));
+    // Retrait : rien à retirer pour l'enveloppe gelée
+    await user.click(screen.getByRole('button', { name: /Retrait/ }));
+    await user.click(within(modal()).getByRole('button', { name: /Mes enveloppes/ }));
+    const row = within(modal()).getByText(/🎁 Cadeaux/).closest('div.flex');
+    expect(row.textContent).toMatch(/0\s€$/);
+    await user.click(within(modal()).getByRole('button', { name: 'Fermer' }));
+    // Dégel
+    await user.click(within(envCard('Cadeaux')).getByTitle('Dégeler'));
+    await waitFor(() => expect(fake.called('PUT', /\/api\/envelopes\//)[1].body.frozen).toBe(false));
+    expect(screen.queryByText('❄️ Gelée')).not.toBeInTheDocument();
+  });
+
+  it('enveloppe gelée avec dépense : dépassement signalé', async () => {
+    const fx = (await import('../../test/fixtures')).fixtures();
+    const envelopes = fx.envelopes.map(e => (e.name === 'Cadeaux' ? { ...e, frozen: true } : e));
+    const transactions = [...fx.transactions, { id: 'tc', envelopeId: envelopes.find(e => e.name === 'Cadeaux').id, amount: 12, note: 'Fleurs', date: '2026-11-14', paymentMethod: 'cash' }];
+    await renderPage(Envelopes, { api: { envelopes, transactions } });
+    expect(within(envCard('Cadeaux')).getByText(/12\s€ dépensés malgré le gel/)).toBeInTheDocument();
   });
 
   it('aucune enveloppe', async () => {

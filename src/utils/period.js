@@ -74,16 +74,20 @@ export function isClosedMonth(savingsHistory = [], dateStr) {
   return savingsHistory.some(s => s.month === month && s.closedAt);
 }
 
-// Début de période (mois, ou semaine calée sur le dernier retrait), jamais avant la fin
-// du dernier mois clôturé. Un mois clôturé avant sa fin (rappel du dernier jour à 18 h) reste
-// la période en cours jusqu'à minuit : sinon une dépense saisie le soir même n'était comptée nulle part.
+// Début de période (mois, ou semaine calée sur le dernier retrait), jamais avant le 1er du mois
+// en cours : le budget est mensuel, un nouveau mois repart de zéro (retraits et dépenses du mois
+// précédent ne sont plus décomptés, même si celui-ci n'est pas encore clôturé). Jamais avant la fin
+// du dernier mois clôturé non plus. Un mois clôturé avant sa fin (rappel du dernier jour à 18 h)
+// reste la période en cours jusqu'à minuit : sinon une dépense saisie le soir même n'était comptée nulle part.
 export function periodStart(mode, { now = new Date(), withdrawals = [], savingsHistory = [] } = {}) {
-  const base = mode === 'weekly' ? weekStart(now, withdrawals) : `${monthKey(now)}-01`;
+  const monthStart = `${monthKey(now)}-01`;
+  const week = mode === 'weekly' ? weekStart(now, withdrawals) : monthStart;
+  const base = week > monthStart ? week : monthStart;
   const cutoff = closedCutoff(savingsHistory);
   return cutoff && cutoff > base && cutoff <= toLocalDate(now) ? cutoff : base;
 }
 
-// La période a-t-elle été raccourcie par la clôture du mois précédent ?
+// La semaine en cours a-t-elle été raccourcie (début de mois ou clôture du mois précédent) ?
 export function isCutByClosure(mode, opts = {}) {
   const { now = new Date(), withdrawals = [] } = opts;
   const base = mode === 'weekly' ? weekStart(now, withdrawals) : `${monthKey(now)}-01`;

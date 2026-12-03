@@ -43,6 +43,10 @@ jobs:
   secrets:
     name: 1 · Secrets dans le code
     runs-on: ubuntu-latest
+    # Sur une PR, gitleaks liste ses commits via l'API : pull-requests: read requis (dépôt privé)
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
@@ -126,18 +130,22 @@ jobs:
     name: 3 · CodeQL (failles dans le code)
     runs-on: ubuntu-latest
     needs: [test-front, test-api]
+    # actions: read : CodeQL lit l'exécution du workflow (403 sinon, l'analyse échoue)
     permissions:
       contents: read
+      actions: read
       security-events: write
     steps:
       - uses: actions/checkout@v4
-      - uses: github/codeql-action/init@v3
+      - uses: github/codeql-action/init@v4
         with:
           languages: javascript-typescript
           queries: security-extended
+      # Dépôt privé sans « code scanning » GitHub : pas d'envoi des résultats (l'envoi échoue),
+      # l'analyse reste bloquante via l'étape suivante qui lit le rapport SARIF
       - id: analyze
-        uses: github/codeql-action/analyze@v3
-        with: { output: codeql-results }
+        uses: github/codeql-action/analyze@v4
+        with: { output: codeql-results, upload: never }
       - name: Bloquer si une faille de gravité « erreur » est trouvée
         run: |
           count=$(jq '[.runs[].results[] | select(.level == "error")] | length' codeql-results/*.sarif)

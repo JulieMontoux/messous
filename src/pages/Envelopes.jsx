@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { Plus, Pencil, Trash2, ChevronDown, ChevronUp, Banknote, RefreshCw, CreditCard, Coins } from 'lucide-react';
+import { Plus, Pencil, Trash2, ChevronDown, ChevronUp, Banknote, RefreshCw, CreditCard, Coins, Snowflake } from 'lucide-react';
 import { useBudget } from '../context/BudgetContext';
 import { ENVELOPE_CATEGORIES, COLOR_MAP, generateId } from '../data/defaults';
 import {
   fmt, fmtDec, spentInPeriod, weeklyAmount, totalFixedExSavings, totalProgrammedSavings,
-  transactionsInPeriod, envelopeForecast, periodDaysFor, idealSplit, pctLabel, carryoverFor,
+  transactionsInPeriod, envelopeForecast, periodDaysFor, idealSplit, pctLabel, carryoverFor, effectiveEnvelopes,
 } from '../utils/budget';
 import { periodStart, periodEnd, lastWithdrawal, toLocalDate, monthKey, formatDay, isCutByClosure, isClosedMonth } from '../utils/period';
 import { computeWithdrawal, roundUpTo } from '../utils/withdrawal';
@@ -23,7 +23,7 @@ function PeriodNote({ mode, since, until, anchor, cut }) {
   return (
     <p className="text-xs text-slate-400">
       {cut
-        ? `Du ${formatDay(since)} au ${formatDay(until)} · le mois précédent est clôturé, ses dépenses ne sont plus décomptées`
+        ? `Du ${formatDay(since)} au ${formatDay(until)} · nouveau mois : les retraits et dépenses du mois précédent ne sont plus décomptés`
         : <>Semaine du {formatDay(since)} au {formatDay(until)}
           {anchor ? ` · calée sur ton retrait du ${formatDay(anchor.date)}` : ' · enregistre un retrait pour caler la semaine sur ce jour'}</>}
     </p>
@@ -319,12 +319,15 @@ function WithdrawalModal({ envelopes, transactions, withdrawals, savingsHistory,
 const BLANK_ENV = { name: '', categoryId: 'groceries', icon: '🛒', colorKey: 'needs', type: 'need', budgetMonthly: '' };
 const blankTx = () => ({ amount: '', note: '', date: toLocalDate(), paymentMethod: 'cash', recurring: false, dayOfMonth: new Date().getDate() });
 
-function EnvelopeCard({ env, transactions, viewMode, since, carry = 0, onEdit, onDelete, onAddTx, onDeleteTx }) {
+function EnvelopeCard({ env, transactions, viewMode, since, carry: carryIn = 0, onEdit, onDelete, onAddTx, onDeleteTx, onToggleFreeze }) {
   const [open, setOpen] = useState(false);
   const colors = COLOR_MAP[env.colorKey] || COLOR_MAP.needs;
   const isSaving = env.type === 'saving';
+  // Gelée : budget à 0 € (ni budget ni report) tant qu'elle n'est pas dégelée
+  const frozen = !!env.frozen;
+  const carry = frozen ? 0 : carryIn;
   // Le reste reporté du mois précédent s'ajoute au budget du mois (vue mensuelle)
-  const budget = viewMode === 'weekly' ? weeklyAmount(env.budgetMonthly) : env.budgetMonthly + carry;
+  const budget = frozen ? 0 : viewMode === 'weekly' ? weeklyAmount(env.budgetMonthly) : env.budgetMonthly + carry;
   const spent = spentInPeriod(transactions, env.id, viewMode, { since });
   const pct = budget > 0 ? Math.min(100, (spent / budget) * 100) : 0;
   const remaining = budget - spent;
@@ -333,7 +336,7 @@ function EnvelopeCard({ env, transactions, viewMode, since, carry = 0, onEdit, o
   const periodTxs = transactionsInPeriod(transactions, env.id, since);
 
   return (
-    <div className="card space-y-3">
+    <div className={cn('card space-y-3', frozen && 'bg-sky-50/60 border border-sky-100')}>
       <div className="flex items-center gap-3">
         <div className="w-10 h-10 rounded-xl flex items-center justify-center text-xl flex-shrink-0" style={{ background: colors.bg }}>
           {env.icon}
@@ -353,9 +356,13 @@ function EnvelopeCard({ env, transactions, viewMode, since, carry = 0, onEdit, o
               {fmt(spent)} {isSaving ? 'versés' : ''} / {fmt(budget)}
               {carry > 0 && viewMode !== 'weekly' && <span className="text-savings"> (dont {fmt(carry)} reporté)</span>}
             </span>
-            <span className="text-xs font-medium px-1.5 py-0.5 rounded-full" style={{ background: colors.bg, color: colors.text }}>
-              {isSaving ? 'Épargne' : env.type === 'need' ? 'Besoin' : 'Envie'}
-            </span>
+            {frozen ? (
+              <span className="text-xs font-medium px-1.5 py-0.5 rounded-full bg-sky-100 text-sky-700">❄️ Gelée</span>
+            ) : (
+              <span className="text-xs font-medium px-1.5 py-0.5 rounded-full" style={{ background: colors.bg, color: colors.text }}>
+                {isSaving ? 'Épargne' : env.type === 'need' ? 'Besoin' : 'Envie'}
+              </span>
+            )}
           </div>
         </div>
         <button
@@ -371,6 +378,13 @@ function EnvelopeCard({ env, transactions, viewMode, since, carry = 0, onEdit, o
       <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
         <div className="h-full rounded-full transition-[width]" style={{ width: `${pct}%`, background: over ? '#f43f5e' : colors.ring }} />
       </div>
+
+      {frozen && (
+        <p className="text-[11px] text-sky-700">
+          Gelée : rien de prévu dans cette enveloppe pour l'instant (budget habituel {fmt(env.budgetMonthly)} / mois, compté à 0 € partout).
+          {spent > 0 && ` ${fmt(spent)} dépensés malgré le gel.`}
+        </p>
+      )}
 
       {/* Prévision — le mois/la semaine est en cours : on reste zen tant que le budget n'est pas réellement dépassé */}
       {!isSaving && budget > 0 && (
@@ -392,6 +406,14 @@ function EnvelopeCard({ env, transactions, viewMode, since, carry = 0, onEdit, o
             {periodTxs.length} {isSaving ? 'versement' : 'dépense'}{periodTxs.length !== 1 ? 's' : ''}
           </button>
           <span className="flex gap-2 ml-auto">
+            <button
+              onClick={onToggleFreeze}
+              className={cn('p-1 transition-colors', frozen ? 'text-sky-600 hover:text-sky-800' : 'hover:text-sky-600')}
+              title={frozen ? 'Dégeler' : 'Geler'}
+              aria-pressed={frozen}
+            >
+              <Snowflake size={13} />
+            </button>
             <button onClick={onEdit} className="p-1 hover:text-primary transition-colors" title="Modifier"><Pencil size={13} /></button>
             <button onClick={onDelete} className="p-1 hover:text-danger transition-colors" title="Supprimer"><Trash2 size={13} /></button>
           </span>
@@ -428,7 +450,7 @@ function WithdrawalsCard({ withdrawals, onDelete }) {
   const total = thisMonth.reduce((s, w) => s + w.amount, 0);
   const suggested = thisMonth.reduce((s, w) => s + (w.suggestedAmount ?? w.amount), 0);
   const diff = total - suggested;
-  if (withdrawals.length === 0) return null;
+  if (thisMonth.length === 0) return null;
 
   return (
     <div className="card">
@@ -439,13 +461,13 @@ function WithdrawalsCard({ withdrawals, onDelete }) {
           <p className="text-[11px] text-slate-400">ce mois · {thisMonth.length} retrait{thisMonth.length !== 1 ? 's' : ''}</p>
         </div>
       </div>
-      {thisMonth.length > 0 && Math.abs(diff) >= 1 && (
+      {Math.abs(diff) >= 1 && (
         <p className="text-xs text-slate-500 mb-2">
           Écart avec les montants conseillés : <strong className={diff > 0 ? 'text-warn' : 'text-savings'}>{diff > 0 ? '+' : ''}{fmt(diff)}</strong>
         </p>
       )}
       <div className="divide-y divide-slate-50">
-        {withdrawals.slice(0, 5).map(w => (
+        {thisMonth.slice(0, 5).map(w => (
           <div key={w.id} className="flex items-center justify-between py-1.5 text-sm">
             <span className="text-slate-600">
               {formatDay(w.date, { weekday: 'short', day: 'numeric', month: 'short' })}
@@ -479,7 +501,9 @@ export default function Envelopes() {
   const idealNeeds = afterFixed * split.needs;
   const idealWants = afterFixed * split.wants;
   const idealSavings = afterFixed * split.savings;
-  const tobaccoEnv = envelopes.find(e => e.categoryId === 'tobacco');
+  // Calculs (retrait, total) : les enveloppes gelées comptent pour 0 €
+  const calcEnvelopes = effectiveEnvelopes(envelopes);
+  const tobaccoEnv = calcEnvelopes.find(e => e.categoryId === 'tobacco');
 
   const [envModal, setEnvModal] = useState(null);
   const [txModal, setTxModal] = useState(null);
@@ -543,7 +567,7 @@ export default function Envelopes() {
     setTxForm(blankTx());
   }
 
-  const totalBudget = envelopes.reduce((s, e) => s + (viewMode === 'weekly' ? weeklyAmount(e.budgetMonthly) : e.budgetMonthly), 0);
+  const totalBudget = calcEnvelopes.reduce((s, e) => s + (viewMode === 'weekly' ? weeklyAmount(e.budgetMonthly) : e.budgetMonthly), 0);
   const totalSpent = envelopes.reduce((s, e) => s + spentInPeriod(transactions, e.id, viewMode, { since }), 0);
 
   return (
@@ -628,6 +652,7 @@ export default function Envelopes() {
                       }}
                       onAddTx={() => { setTxModal({ env }); setTxForm(blankTx()); }}
                       onDeleteTx={id => dispatch({ type: 'DELETE_TRANSACTION', payload: id })}
+                      onToggleFreeze={() => dispatch({ type: 'UPDATE_ENVELOPE', payload: { ...env, frozen: !env.frozen } })}
                     />
                   ))}
                 </div>
@@ -700,6 +725,11 @@ export default function Envelopes() {
             </>
           }
         >
+          {txModal.env.frozen && (
+            <p className="text-xs text-sky-700 bg-sky-50 rounded-lg px-3 py-2">
+              ❄️ Tu as gelé cette enveloppe : rien n'est prévu dedans. Tu peux quand même noter la dépense, elle sera comptée en dépassement.
+            </p>
+          )}
           <div>
             <label className="label">Montant (€)</label>
             <input
@@ -784,7 +814,7 @@ export default function Envelopes() {
       {/* Withdrawal modal */}
       {withdrawalOpen && (
         <WithdrawalModal
-          envelopes={envelopes}
+          envelopes={calcEnvelopes}
           transactions={transactions}
           withdrawals={withdrawals}
           savingsHistory={savingsHistory}
