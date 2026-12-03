@@ -108,7 +108,20 @@ describe('Enveloppes', () => {
       date: '2026-11-02T12:00:00',
       api: { settings: { view_mode: 'weekly' }, withdrawals: [{ id: 'w', date: '2026-10-30', amount: 50 }], savingsHistory: [{ month: '2026-10', closedAt: 'x' }] },
     });
-    expect(screen.getByText(/le mois précédent est clôturé/)).toBeInTheDocument();
+    expect(screen.getByText(/nouveau mois : les retraits et dépenses du mois précédent/)).toBeInTheDocument();
+  });
+
+  // Bug vu en prod : le 3 décembre, novembre pas encore clôturé, le retrait du 28 novembre était
+  // encore listé et décompté (« Déjà retiré sur la période »)
+  it('nouveau mois sans clôture : le retrait du mois précédent n\'apparaît plus', async () => {
+    const { user } = await renderPage(Envelopes, {
+      date: '2026-12-03T09:00:00',
+      api: { settings: { view_mode: 'weekly' }, withdrawals: [{ id: 'w', date: '2026-11-28', amount: 80 }], savingsHistory: [] },
+    });
+    expect(screen.getByText(/Du 1 déc\.? au 4 déc/)).toBeInTheDocument();
+    expect(screen.queryByText('Retraits réels')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Retrait/ }));
+    expect(within(modal()).queryByText('Déjà retiré sur la période')).not.toBeInTheDocument();
   });
 
   it('semaine sans retrait', async () => {

@@ -23,7 +23,7 @@ function PeriodNote({ mode, since, until, anchor, cut }) {
   return (
     <p className="text-xs text-slate-400">
       {cut
-        ? `Du ${formatDay(since)} au ${formatDay(until)} · le mois précédent est clôturé, ses dépenses ne sont plus décomptées`
+        ? `Du ${formatDay(since)} au ${formatDay(until)} · nouveau mois : les retraits et dépenses du mois précédent ne sont plus décomptés`
         : <>Semaine du {formatDay(since)} au {formatDay(until)}
           {anchor ? ` · calée sur ton retrait du ${formatDay(anchor.date)}` : ' · enregistre un retrait pour caler la semaine sur ce jour'}</>}
     </p>
@@ -428,7 +428,7 @@ function WithdrawalsCard({ withdrawals, onDelete }) {
   const total = thisMonth.reduce((s, w) => s + w.amount, 0);
   const suggested = thisMonth.reduce((s, w) => s + (w.suggestedAmount ?? w.amount), 0);
   const diff = total - suggested;
-  if (withdrawals.length === 0) return null;
+  if (thisMonth.length === 0) return null;
 
   return (
     <div className="card">
@@ -439,13 +439,13 @@ function WithdrawalsCard({ withdrawals, onDelete }) {
           <p className="text-[11px] text-slate-400">ce mois · {thisMonth.length} retrait{thisMonth.length !== 1 ? 's' : ''}</p>
         </div>
       </div>
-      {thisMonth.length > 0 && Math.abs(diff) >= 1 && (
+      {Math.abs(diff) >= 1 && (
         <p className="text-xs text-slate-500 mb-2">
           Écart avec les montants conseillés : <strong className={diff > 0 ? 'text-warn' : 'text-savings'}>{diff > 0 ? '+' : ''}{fmt(diff)}</strong>
         </p>
       )}
       <div className="divide-y divide-slate-50">
-        {withdrawals.slice(0, 5).map(w => (
+        {thisMonth.slice(0, 5).map(w => (
           <div key={w.id} className="flex items-center justify-between py-1.5 text-sm">
             <span className="text-slate-600">
               {formatDay(w.date, { weekday: 'short', day: 'numeric', month: 'short' })}

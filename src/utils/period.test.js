@@ -130,8 +130,15 @@ describe('mois précédent clôturé', () => {
   const withdrawals = [{ date: '2026-10-29' }];
   const closedOct = [{ month: '2026-10', closedAt: '2026-10-31T20:00:00Z' }];
 
-  it('sans clôture, la semaine démarre au retrait d\'octobre', () => {
-    expect(periodStart('weekly', { now: nov1, withdrawals })).toBe('2026-10-29');
+  // Bug vu en prod : en décembre, le retrait de fin novembre était encore décompté (semaine à cheval)
+  it('sans clôture, la semaine ne démarre jamais avant le 1er du mois', () => {
+    expect(periodStart('weekly', { now: nov1, withdrawals })).toBe('2026-11-01');
+    expect(isCutByClosure('weekly', { now: nov1, withdrawals })).toBe(true);
+    const dec3 = new Date(2026, 11, 3, 9, 0);
+    const novWithdrawal = [{ date: '2026-11-28', amount: 100 }];
+    expect(periodStart('weekly', { now: dec3, withdrawals: novWithdrawal })).toBe('2026-12-01');
+    // plus tard dans le mois, la semaine reste calée sur le retrait
+    expect(periodStart('weekly', { now: new Date(2026, 10, 10), withdrawals })).toBe('2026-11-05');
   });
 
   it('octobre clôturé → plus rien d\'octobre n\'est décompté', () => {
@@ -142,7 +149,7 @@ describe('mois précédent clôturé', () => {
   });
 
   it('un mois non clôturé n\'a aucun effet', () => {
-    expect(periodStart('weekly', { now: nov1, withdrawals, savingsHistory: [{ month: '2026-10' }] })).toBe('2026-10-29');
+    expect(periodStart('weekly', { now: nov1, withdrawals, savingsHistory: [{ month: '2026-10' }] })).toBe('2026-11-01');
   });
 
   // Bug vu en prod : rappel de clôture le dernier jour à 18 h, clôture le soir même, puis une dépense
