@@ -5,10 +5,10 @@ import {
   totalExpenseEnvelopes, totalSavingEnvelopesBudget,
   computedSavings, totalSavings, budgetHealth, HEALTH_CONFIG, donutData, weeklyAmount,
   realSpending, envelopeForecast, periodDaysFor, idealSplit, carryoverFor, monthEndForecast, fmtDec, tobaccoStats,
-  BUDGET_RULES, budgetRuleBreakdown,
+  BUDGET_RULES, budgetRuleBreakdown, withFrozenEnvelopes,
 } from '../utils/budget';
 import { periodStart, monthKey, previousMonthKey, isLastDayOfMonth, daysInMonth, addDays, toLocalDate, formatDay } from '../utils/period';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api/client';
 import { getTobaccoType } from '../data/defaults';
 import { TrendingUp, PiggyBank, ArrowUpRight, Wallet, Receipt, CalendarCheck, ChevronRight, CreditCard, Landmark, Pencil, ShoppingBag, AlertTriangle, Briefcase, Leaf, Flame, Banknote, Check, Pin, House, Plane, HandCoins, Heart, BookOpen, Umbrella, Hourglass, NotebookPen } from 'lucide-react';
@@ -298,7 +298,9 @@ function StatCard({ label, value, sub, color = 'text-slate-800', bg = 'bg-white'
 }
 
 export default function Dashboard({ navigate }) {
-  const { state, dispatch } = useBudget();
+  const { state: rawState, dispatch } = useBudget();
+  // Recalculé à chaque affichage : les enveloppes gelées comptent pour 0 €
+  const state = useMemo(() => withFrozenEnvelopes(rawState), [rawState]);
   const { profile, fixedCharges, envelopes, settings } = state;
   const { netSalary } = profile;
   const viewMode = settings.viewMode;

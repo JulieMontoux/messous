@@ -487,6 +487,24 @@ export function idealSplit(profile = {}) {
 export const pctLabel = f => `${Math.round(f * 100)} %`;
 
 // Reste reporté sur une enveloppe pour un mois donné (choisi à la clôture du mois précédent)
+// Enveloppes gelées (choix personnel « ce mois-ci, rien dans cette enveloppe ») : budget compté
+// à 0 € et report ignoré, partout où l'on calcule (tableau de bord, retraits, clôture…).
+// Le budget d'origine reste dans frozenBudget pour l'affichage et le dégel.
+export function effectiveEnvelopes(envelopes = []) {
+  return envelopes.map(e => (e.frozen ? { ...e, frozenBudget: Number(e.budgetMonthly) || 0, budgetMonthly: 0 } : e));
+}
+
+// État prêt pour les calculs : enveloppes gelées à 0 € et leurs reports retirés
+export function withFrozenEnvelopes(state) {
+  const frozen = new Set((state.envelopes || []).filter(e => e.frozen).map(e => e.id));
+  if (!frozen.size) return state;
+  return {
+    ...state,
+    envelopes: effectiveEnvelopes(state.envelopes),
+    carryovers: (state.carryovers || []).filter(c => !frozen.has(c.envelopeId)),
+  };
+}
+
 export function carryoverFor(carryovers = [], envelopeId, month = monthKey()) {
   return carryovers
     .filter(c => c.envelopeId === envelopeId && c.month === month)

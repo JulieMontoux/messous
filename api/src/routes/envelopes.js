@@ -12,6 +12,7 @@ const toClient = r => ({
   colorKey: r.color_key,
   type: r.type,
   budgetMonthly: Number(r.budget_monthly),
+  frozen: !!r.frozen,
 });
 
 function isUUID(s) {
@@ -41,10 +42,10 @@ router.get('/', async (req, res) => {
 
 router.post('/', async (req, res) => {
   try {
-    const { id, name, categoryId, icon, colorKey, type, budgetMonthly } = req.body;
+    const { id, name, categoryId, icon, colorKey, type, budgetMonthly, frozen = false } = req.body;
     const { rows } = await pool.query(
-      'INSERT INTO envelopes (id, user_id, name, category_id, icon, color_key, type, budget_monthly) VALUES (COALESCE($1::uuid, gen_random_uuid()), $2, $3, $4, $5, $6, $7, $8) RETURNING *',
-      [isUUID(id) ? id : null, req.user.userId, name, categoryId, icon, colorKey, type, budgetMonthly]
+      'INSERT INTO envelopes (id, user_id, name, category_id, icon, color_key, type, budget_monthly, frozen) VALUES (COALESCE($1::uuid, gen_random_uuid()), $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *',
+      [isUUID(id) ? id : null, req.user.userId, name, categoryId, icon, colorKey, type, budgetMonthly, frozen === true]
     );
     res.json(toClient(rows[0]));
   } catch (err) { res.status(500).json({ error: err.message }); }
@@ -52,10 +53,11 @@ router.post('/', async (req, res) => {
 
 router.put('/:id', async (req, res) => {
   try {
-    const { name, categoryId, icon, colorKey, type, budgetMonthly } = req.body;
+    const { name, categoryId, icon, colorKey, type, budgetMonthly, frozen } = req.body;
+    // frozen absent (ancien client) : l'état gelé est conservé
     const { rows } = await pool.query(
-      'UPDATE envelopes SET name=$2, category_id=$3, icon=$4, color_key=$5, type=$6, budget_monthly=$7 WHERE id=$1 AND user_id=$8 RETURNING *',
-      [req.params.id, name, categoryId, icon, colorKey, type, budgetMonthly, req.user.userId]
+      'UPDATE envelopes SET name=$2, category_id=$3, icon=$4, color_key=$5, type=$6, budget_monthly=$7, frozen=COALESCE($9, frozen) WHERE id=$1 AND user_id=$8 RETURNING *',
+      [req.params.id, name, categoryId, icon, colorKey, type, budgetMonthly, req.user.userId, typeof frozen === 'boolean' ? frozen : null]
     );
     if (!rows.length) return res.status(404).json({ error: 'Not found' });
     res.json(toClient(rows[0]));

@@ -34,7 +34,8 @@ async function buildMonthlyReport(userId, month) {
   const carry = envId => Number(carryRows.rows.find(r => r.envelope_id === envId)?.amount || 0);
 
   const lines = envs.rows.filter(e => e.type !== 'saving').map(e => {
-    const budget = Number(e.budget_monthly) + carry(e.id);
+    // Enveloppe gelée : rien de prévu ce mois-ci (ni budget ni report)
+    const budget = e.frozen ? 0 : Number(e.budget_monthly) + carry(e.id);
     const s = spent(e.id, month);
     return { name: e.name, icon: e.icon || '', budget, spent: s, diff: budget - s, previous: spent(e.id, prev) };
   });

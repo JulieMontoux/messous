@@ -48,8 +48,9 @@ router.post('/suggestions', async (req, res) => {
     const salary = Number(profile.net_salary) || 0;
     const perMonth = c => Number(c.amount) / ({ yearly: 12, quarterly: 3 }[c.frequency] || 1);
     const totalFixed = Math.round(charges.reduce((s, c) => s + perMonth(c), 0));
-    const totalEnv = envelopes.filter(e => e.type !== 'saving').reduce((s, e) => s + Number(e.budget_monthly), 0);
-    const totalSaving = envelopes.filter(e => e.type === 'saving').reduce((s, e) => s + Number(e.budget_monthly), 0);
+    const envBudget = e => (e.frozen ? 0 : Number(e.budget_monthly));
+    const totalEnv = envelopes.filter(e => e.type !== 'saving').reduce((s, e) => s + envBudget(e), 0);
+    const totalSaving = envelopes.filter(e => e.type === 'saving').reduce((s, e) => s + envBudget(e), 0);
     const remainder = salary - totalFixed - totalEnv - totalSaving;
 
     // Spending this month per envelope
@@ -241,7 +242,8 @@ function buildPrompt(profile, charges, envelopes, spentByEnv, savingsHistory, tr
   const envLines = envelopes.length
     ? envelopes.map(e => {
         const spent = spentByEnv[e.id] || 0;
-        const budget = Number(e.budget_monthly);
+        const budget = e.frozen ? 0 : Number(e.budget_monthly);
+        if (e.frozen) return `  - ${e.name}: gelée par choix (aucune dépense prévue ce mois-ci), ${spent}€ dépensés (${e.type})`;
         const pct = budget > 0 ? Math.round((spent / budget) * 100) : 0;
         const status = spent > budget ? `⚠️ dépassement +${Math.round(spent - budget)}€` : pct >= 80 ? `⚡ ${pct}% utilisé` : `✓`;
         return `  - ${e.name}: ${spent}€/${budget}€ ${status} (${e.type})`;

@@ -25,6 +25,7 @@ import {
   totalSavingEnvelopesBudget,
   computedSavings,
   totalSavings as getTotalSavings,
+  effectiveEnvelopes,
 } from './utils/budget';
 
 const LEGACY_KEY = 'messous_v1';
@@ -158,9 +159,12 @@ function BudgetApp() {
     window.scrollTo(0, 0);
   }
   const [migrating, setMigrating] = useState(() => !!parseLegacy());
-  const { profile, fixedCharges, envelopes } = state;
+  const { profile, fixedCharges } = state;
+  const rawEnvelopes = state.envelopes;
 
   useEffect(() => {
+    // Enveloppes gelées comptées à 0 € dans le bilan du mois
+    const envelopes = effectiveEnvelopes(rawEnvelopes);
     if (!ready || !profile.onboardingDone) return;
     const now = new Date();
     const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
@@ -179,7 +183,7 @@ function BudgetApp() {
         recordedAt: now.toISOString(),
       },
     });
-  }, [ready, profile.netSalary, profile.onboardingDone, fixedCharges, envelopes]);
+  }, [ready, profile.netSalary, profile.onboardingDone, fixedCharges, rawEnvelopes]);
 
   if (loadError) {
     return (

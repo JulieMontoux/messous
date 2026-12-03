@@ -72,6 +72,21 @@ test('valeurs par défaut et champs optionnels', async () => {
   await u.put('/api/advances/00000000-0000-0000-0000-000000000000/repaid', {}).expect(404);
 });
 
+test('enveloppe gelée : gel, dégel, état conservé si le client ne l\'envoie pas', async () => {
+  const u = await newUser();
+  const env = (await u.post('/api/envelopes', { name: 'Cadeaux', categoryId: 'gifts', type: 'want', budgetMonthly: 40 }).expect(200)).body;
+  assert.equal(env.frozen, false);
+  const frozen = (await u.put(`/api/envelopes/${env.id}`, { ...env, frozen: true }).expect(200)).body;
+  assert.deepEqual([frozen.frozen, frozen.budgetMonthly], [true, 40], 'le budget d\'origine est gardé pour le dégel');
+  const { frozen: _omit, ...withoutFlag } = env;
+  const kept = (await u.put(`/api/envelopes/${env.id}`, { ...withoutFlag, budgetMonthly: 50 }).expect(200)).body;
+  assert.deepEqual([kept.frozen, kept.budgetMonthly], [true, 50]);
+  const listed = (await u.get('/api/envelopes').expect(200)).body.find(e => e.id === env.id);
+  assert.equal(listed.frozen, true);
+  const thawed = (await u.put(`/api/envelopes/${env.id}`, { ...kept, frozen: false }).expect(200)).body;
+  assert.equal(thawed.frozen, false);
+});
+
 test('récurrences : liste, modification, désactivation, suppression', async () => {
   const u = await newUser();
   const env = (await u.post('/api/envelopes', { name: 'Abos', categoryId: 'leisure', type: 'want', budgetMonthly: 30 })).body;

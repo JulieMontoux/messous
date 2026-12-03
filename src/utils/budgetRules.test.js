@@ -239,3 +239,27 @@ describe('50/30/20 personnalisée et crédits', () => {
     expect(r.debts.actual).toBe(100);
   });
 });
+
+describe('enveloppes gelées', async () => {
+  const { effectiveEnvelopes, withFrozenEnvelopes } = await import('./budget');
+  const envs = [
+    { id: 'a', budgetMonthly: 40, frozen: true },
+    { id: 'b', budgetMonthly: 100 },
+  ];
+  it('budget compté à 0 €, budget d\'origine conservé', () => {
+    expect(effectiveEnvelopes(envs)).toEqual([
+      { id: 'a', budgetMonthly: 0, frozenBudget: 40, frozen: true },
+      { id: 'b', budgetMonthly: 100 },
+    ]);
+    expect(effectiveEnvelopes()).toEqual([]);
+  });
+  it('reports des enveloppes gelées retirés ; état inchangé sans gel', () => {
+    const state = { envelopes: envs, carryovers: [{ envelopeId: 'a', amount: 25 }, { envelopeId: 'b', amount: 5 }] };
+    const r = withFrozenEnvelopes(state);
+    expect(r.carryovers).toEqual([{ envelopeId: 'b', amount: 5 }]);
+    expect(r.envelopes[0].budgetMonthly).toBe(0);
+    const plain = { envelopes: [envs[1]], carryovers: [] };
+    expect(withFrozenEnvelopes(plain)).toBe(plain);
+    expect(withFrozenEnvelopes({ envelopes: envs }).carryovers).toEqual([]);
+  });
+});

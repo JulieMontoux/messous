@@ -26,6 +26,7 @@ async function richUser() {
   const c = (await u.post('/api/envelopes', { name: 'Courses', categoryId: 'groceries', type: 'need', budgetMonthly: 300 })).body;
   const r = (await u.post('/api/envelopes', { name: 'Restos', categoryId: 'restaurant', type: 'want', budgetMonthly: 100 })).body;
   await u.post('/api/envelopes', { name: 'Livret', categoryId: 'livret', type: 'saving', budgetMonthly: 100 });
+  await u.post('/api/envelopes', { name: 'Cadeaux', categoryId: 'gifts', type: 'want', budgetMonthly: 40, frozen: true });
   const today = new Date().toISOString().slice(0, 10);
   await u.post('/api/transactions', { envelopeId: c.id, amount: 250, date: today });
   await u.post('/api/transactions', { envelopeId: r.id, amount: 130, date: today });
@@ -63,6 +64,9 @@ test('astuces IA : flux SSE, prompt complet, analyse sauvegardée dans l\'histor
     assert.match(prompt, /Assurance: 120€ par an/);
     assert.match(prompt, /Restos: 130€\/100€ ⚠️ dépassement/);
     assert.match(prompt, /Courses: 250€\/300€ ⚡ 83% utilisé/);
+    // Enveloppe gelée : signalée comme telle, son budget n'est pas compté
+    assert.match(prompt, /Cadeaux: gelée par choix/);
+    assert.doesNotMatch(prompt, /Cadeaux: 0€\/40€/);
     assert.match(prompt, /TENDANCES/);
     const history = (await u.get('/api/ai/history').expect(200)).body;
     assert.equal(history[0].content, '1. Réduis les restos.');
