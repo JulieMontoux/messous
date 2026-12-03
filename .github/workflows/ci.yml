@@ -43,6 +43,10 @@ jobs:
   secrets:
     name: 1 · Secrets dans le code
     runs-on: ubuntu-latest
+    # Sur une PR, gitleaks liste ses commits via l'API : pull-requests: read requis (dépôt privé)
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
