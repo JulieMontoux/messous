@@ -19,7 +19,19 @@ exec 9>/tmp/messous-update.lock
 flock -n 9 || { echo "Mise à jour déjà en cours"; exit 0; }
 
 cd "$APP_DIR"
-git fetch --quiet origin "$BRANCH"
+
+# Dépôt privé : jeton GitHub en lecture seule pour lire l'état de la CI.
+# Sans lui, l'API répond 404 et aucun déploiement n'a lieu.
+GITHUB_TOKEN_FILE="${GITHUB_TOKEN_FILE:-/etc/messous/github-token}"
+if [ -z "${GITHUB_TOKEN:-}" ] && [ -r "$GITHUB_TOKEN_FILE" ]; then
+  GITHUB_TOKEN="$(tr -d '[:space:]' < "$GITHUB_TOKEN_FILE")"
+fi
+
+if ! FETCH_ERR=$(git fetch --quiet origin "$BRANCH" 2>&1); then
+  echo "[$(date '+%F %T')] ⛔ git fetch impossible : $FETCH_ERR" >&2
+  echo "   Dépôt privé ? Donne au serveur un accès en lecture (clé de déploiement SSH, voir README)." >&2
+  exit 1
+fi
 LOCAL=$(git rev-parse HEAD)
 REMOTE=$(git rev-parse "origin/$BRANCH")
 
@@ -33,10 +45,27 @@ if [ "${REQUIRE_CI:-1}" = "1" ] && [ "$FORCE" != "--force" ] && ! command -v jq 
   exit 1
 fi
 if [ "${REQUIRE_CI:-1}" = "1" ] && [ "$FORCE" != "--force" ]; then
-  REPO=$(git remote get-url origin | sed -E 's#(git@github.com:|https://github.com/)##; s#\.git$##')
-  STATUS=$(curl -fsS -H "Accept: application/vnd.github+json" \
+  REPO=$(git remote get-url origin | sed -E 's#(git@github.com:|ssh://git@github.com/|https://github.com/)##; s#\.git$##')
+  AUTH=()
+  if [ -n "${GITHUB_TOKEN:-}" ]; then AUTH=(-H "Authorization: Bearer $GITHUB_TOKEN"); fi
+  BODY=$(mktemp)
+  CODE=$(curl -sS -o "$BODY" -w '%{http_code}' "${AUTH[@]}" -H "Accept: application/vnd.github+json" \
     "https://api.github.com/repos/$REPO/commits/$REMOTE/check-runs?check_name=$(printf '%s' '✔ Pipeline OK' | jq -sRr @uri)" \
-    | jq -r '[.check_runs[] | .conclusion // .status] | first // "absent"' 2>/dev/null || echo "inconnu")
+    2>/dev/null || true)
+  case "$CODE" in
+    200) STATUS=$(jq -r '[.check_runs[] | .conclusion // .status] | first // "absent"' "$BODY" 2>/dev/null || echo "inconnu") ;;
+    401|403|404)
+      rm -f "$BODY"
+      echo "[$(date '+%F %T')] ⛔ API GitHub : accès refusé (HTTP $CODE) à l'état de la CI de $REPO." >&2
+      if [ -z "${GITHUB_TOKEN:-}" ]; then
+        echo "   Dépôt privé : place un jeton en lecture seule dans $GITHUB_TOKEN_FILE (voir README). Déploiement bloqué." >&2
+      else
+        echo "   Le jeton de $GITHUB_TOKEN_FILE est expiré ou n'a pas le droit de lire la CI. Déploiement bloqué." >&2
+      fi
+      exit 1 ;;
+    *) STATUS="inconnu" ;;
+  esac
+  rm -f "$BODY"
   case "$STATUS" in
     success) ;;
     queued|in_progress|absent|inconnu)
