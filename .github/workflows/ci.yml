@@ -23,7 +23,7 @@ permissions:
   contents: read
 
 env:
-  NODE_VERSION: 24
+  NODE_VERSION: 26
 
 jobs:
   # ─── 1. Qualité ────────────────────────────────────────────────────────────
@@ -32,7 +32,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
       - run: npm ci
       - name: Lint front, API et tests (erreurs bloquantes)
@@ -51,7 +51,7 @@ jobs:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
       - name: Gitleaks (clés, mots de passe, jetons)
-        uses: gitleaks/gitleaks-action@v2
+        uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -62,7 +62,7 @@ jobs:
     needs: [lint, secrets]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
       - run: npm ci
       - name: Tests + seuil de couverture (80 % par fichier)
@@ -93,7 +93,7 @@ jobs:
       TZ: Europe/Paris
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with: { node-version: '${{ env.NODE_VERSION }}', cache: npm, cache-dependency-path: api/package-lock.json }
       - run: npm ci
       - name: Tests + seuil de couverture (80 % par fichier)
@@ -108,7 +108,7 @@ jobs:
     needs: [test-front, test-api]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with: { node-version: '${{ env.NODE_VERSION }}' }
       - name: npm audit — front (toutes les dépendances)
         run: npm audit --audit-level=high
@@ -162,9 +162,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with: { name: coverage-front, path: coverage }
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with: { name: coverage-api, path: api/coverage }
       - name: Vérifier la configuration
         id: check
@@ -204,7 +204,7 @@ jobs:
       - name: Fichiers en lecture seule pour root (comme un fichier copié par scp sur le serveur)
         run: find . -path ./.git -prune -o -type f -print0 | xargs -0 chmod 600
       - name: Build de l'image ${{ matrix.name }}
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: ${{ matrix.context }}
           file: ${{ matrix.file }}
@@ -261,7 +261,7 @@ jobs:
       TZ: Europe/Paris
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
       - run: npm ci
       - run: npm ci
