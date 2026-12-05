@@ -105,6 +105,18 @@ il fait `git pull`, reconstruit les images (`docker compose up -d --build`) et v
 Le front embarque un identifiant de version ; les onglets ouverts détectent le nouveau `version.json` et se rechargent
 (automatiquement en arrière-plan, ou via le bandeau « Nouvelle version disponible »).
 
+**Dépôt privé** : le serveur doit pouvoir lire le dépôt et l'état de la CI.
+
+1. Accès git : une clé de déploiement SSH en lecture seule (GitHub → Settings → Deploy keys), puis
+   `git remote set-url origin git@github.com:<compte>/<dépôt>.git` dans `/opt/messous`.
+2. État de la CI : un jeton *fine-grained* limité à ce dépôt, droits **Contents** et **Actions** en lecture
+   (GitHub → Settings → Developer settings → Personal access tokens), dans `/etc/messous/github-token` :
+   ```bash
+   sudo install -d -m 700 /etc/messous
+   sudo sh -c 'cat > /etc/messous/github-token' && sudo chmod 600 /etc/messous/github-token   # coller le jeton, puis Ctrl-D
+   ```
+   Sans jeton, GitHub répond 404 et `update.sh` bloque le déploiement avec un message explicite dans les logs.
+
 - Logs : `journalctl -u messous-update -f`
 - Redéploiement forcé : `./deploy/proxmox/update.sh --force`
 - Intervalle : `INTERVAL=5min sudo ./deploy/proxmox/install.sh`
