@@ -31,7 +31,7 @@ jobs:
     name: 1 · Lint
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
       - run: npm ci
@@ -48,7 +48,7 @@ jobs:
       contents: read
       pull-requests: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
       - name: Gitleaks (clés, mots de passe, jetons)
         uses: gitleaks/gitleaks-action@v3
@@ -61,7 +61,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: [lint, secrets]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
       - run: npm ci
@@ -92,7 +92,7 @@ jobs:
       DATABASE_URL: postgres://messous@localhost:5432/messous
       TZ: Europe/Paris
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: '${{ env.NODE_VERSION }}', cache: npm, cache-dependency-path: api/package-lock.json }
       - run: npm ci
@@ -107,7 +107,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: [test-front, test-api]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: '${{ env.NODE_VERSION }}' }
       - name: npm audit — front (toutes les dépendances)
@@ -136,7 +136,7 @@ jobs:
       actions: read
       security-events: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: github/codeql-action/init@v4
         with:
           languages: javascript-typescript
@@ -160,7 +160,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: [test-front, test-api]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
       - uses: actions/download-artifact@v8
         with: { name: coverage-front, path: coverage }
@@ -199,7 +199,7 @@ jobs:
           - { name: frontend, context: ., file: Dockerfile }
           - { name: api, context: api, file: api/Dockerfile }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v3
       - name: Fichiers en lecture seule pour root (comme un fichier copié par scp sur le serveur)
         run: find . -path ./.git -prune -o -type f -print0 | xargs -0 chmod 600
@@ -260,7 +260,7 @@ jobs:
       E2E_DATABASE_URL: postgres://messous@localhost:5432/messous
       TZ: Europe/Paris
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
       - run: npm ci
