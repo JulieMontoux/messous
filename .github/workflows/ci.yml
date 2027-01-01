@@ -178,7 +178,7 @@ jobs:
           fi
       - name: Analyse et attente du quality gate (échec si le gate est rouge)
         if: steps.check.outputs.enabled == 'true'
-        uses: SonarSource/sonarqube-scan-action@v5
+        uses: SonarSource/sonarqube-scan-action@v9
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           SONAR_HOST_URL: https://sonarcloud.io
